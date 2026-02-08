@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CIT Tete - Gestão de Vendas</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.25/jspdf.plugin.autotable.min.js"></script>
+    
+    <style>
+        :root {
+            --primary: #2c3e50;
+            --secondary: #34495e;
+            --accent: #3498db;
+            --success: #27ae60;
+            --danger: #e74c3c;
+            --light: #ecf0f1;
+            --warning: #f39c12;
+        }
+
+        body { font-family: 'Segoe UI', sans-serif; background: var(--light); margin: 0; }
+        #login-screen, #app-screen { display: none; padding: 20px; }
+        .active { display: block !important; }
+
+        /* Modal de Visualização */
+        #preview-modal {
+            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.8); z-index: 1000; overflow-y: auto; padding: 10px; box-sizing: border-box;
+        }
+        .preview-content {
+            background: white; max-width: 800px; margin: 0 auto; padding: 40px; border-radius: 5px; min-height: 100%;
+        }
+
+        .login-container { max-width: 400px; margin: 100px auto; background: white; padding: 30px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); text-align: center; }
+        input, select { width: 100%; padding: 10px; margin: 10px 0; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box; }
+        
+        .header { background: var(--primary); color: white; padding: 1rem; display: flex; justify-content: space-between; align-items: center; border-radius: 8px; margin-bottom: 20px; }
+        
+        .card { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); margin-bottom: 20px; }
+        
+        button { padding: 10px 20px; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; transition: 0.3s; }
+        .btn-main { background: var(--accent); color: white; }
+        .btn-success { background: var(--success); color: white; width: 100%; }
+        .btn-danger { background: var(--danger); color: white; }
+        .btn-pdf { background: var(--warning); color: white; }
+        .btn-close { background: #333; color: white; margin-bottom: 20px; }
+        
+        table { width: 100%; border-collapse: collapse; background: white; border-radius: 8px; overflow: hidden; margin-bottom: 20px; }
+        th, td { padding: 12px; text-align: left; border-bottom: 1px solid #ddd; }
+        th { background: var(--secondary); color: white; }
+
+        .total-venda { font-size: 1.2rem; color: var(--primary); font-weight: bold; }
+        .resumo-title { background: #ecf0f1; padding: 10px; border-left: 5px solid var(--accent); margin: 20px 0 10px 0; font-weight: bold; }
+        
+        .pdf-buttons { display: flex; gap: 10px; margin-top: 20px; justify-content: center; }
+    </style>
+</head>
+<body>
+
+    <div id="preview-modal">
+        <button class="btn-close" onclick="fecharPreview()">← Voltar ao Sistema</button>
+        <div class="preview-content">
+            <div style="text-align: center; border-bottom: 2px solid #2c3e50; padding-bottom: 10px; margin-bottom: 20px;">
+                <h2 style="margin: 0; color: #2c3e50;">CIT TETE - RELATÓRIO DE VENDAS</h2>
+                <p id="preview-data-emissao" style="margin: 5px 0;"></p>
+            </div>
+            
+            <div class="resumo-title">1. LISTA DETALHADA DE TRANSAÇÕES</div>
+            <div id="preview-tabela-detalhada"></div>
+            
+            <div class="resumo-title">2. RESUMO TOTAL POR PRODUTO (Agrupado)</div>
+            <div id="preview-tabela-resumo"></div>
+            
+            <div style="margin-top: 30px; text-align: right; border-top: 2px solid #eee; padding-top: 10px;">
+                <h3 id="preview-total-geral"></h3>
+            </div>
+
+            <div style="margin-top: 50px; text-align: center; font-size: 12px;">
+                <p>____________________________________________________</p>
+                <p>Responsável pelas Vendas</p>
+                <p>CIT - Cidade de Tete</p>
+            </div>
+            
+            <div class="pdf-buttons">
+                <button class="btn-pdf" onclick="gerarPDF()">📄 IMPRIMIR PDF</button>
+                <button class="btn-main" onclick="fecharPreview()">Voltar ao Sistema</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="login-screen" class="active">
+        <div class="login-container">
+            <h2> 🔒 CIT - Tete</h2>
+            <p>Gestão de Vendas</p>
+            <input type="text" id="user" placeholder="Usuário">
+            <input type="password" id="pass" placeholder="Senha">
+            <button class="btn-main" style="width: 100%" onclick="login()">Entrar</button>
+            <p id="login-msg" style="color: red;"></p>
+        </div>
+    </div>
+
+    <div id="app-screen">
+        <div class="header">
+            <div>
+                <h2 style="margin: 0;">CIT - Gestão de Vendas</h2>
+                <small>Cidade de Tete</small>
+            </div>
+            <button class="btn-danger" onclick="logout()">Sair</button>
+        </div>
+
+        <div class="card">
+            <h3>Nova Venda</h3>
+            <div style="display: grid; grid-template-columns: 1.5fr 1fr 1fr 1fr; gap: 10px;">
+                <input type="text" id="venda-prod" placeholder="Produto Vendido">
+                <input type="number" id="venda-qtd" placeholder="Qtd" oninput="calcularTotalVenda()">
+                <input type="number" id="venda-preco" placeholder="Preço (MZN)" oninput="calcularTotalVenda()">
+                <button class="btn-success" onclick="registrarVenda()">Registrar Venda</button>
+            </div>
+            <p class="total-venda" id="visualizar-total">Total: 0.00 MZN</p>
+        </div>
+
+        <div class="card">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+                <h3>Histórico de Vendas Diário</h3>
+                <button class="btn-pdf" onclick="abrirPreviewVendas()">Visualizar Relatório Consolidado</button>
+            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Produto</th>
+                        <th>Qtd</th>
+                        <th>Preço</th>
+                        <th>Subtotal</th>
+                        <th>Hora</th>
+                        <th>Ação</th>
+                    </tr>
+                </thead>
+                <tbody id="tabela-vendas"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        let vendas = JSON.parse(localStorage.getItem('cit_vendas')) || [];
+        const credenciais = { user: "admin", pass: "1234" };
+
+        function login() {
+            if(document.getElementById('user').value === credenciais.user && document.getElementById('pass').value === credenciais.pass) {
+                document.getElementById('login-screen').classList.remove('active');
+                document.getElementById('app-screen').classList.add('active');
+                renderizarVendas();
+            } else { document.getElementById('login-msg').innerText = "Acesso negado!"; }
+        }
+
+        function logout() { if(confirm("Deseja sair?")) location.reload(); }
+
+        function calcularTotalVenda() {
+            const q = parseFloat(document.getElementById('venda-qtd').value) || 0;
+            const p = parseFloat(document.getElementById('venda-preco').value) || 0;
+            document.getElementById('visualizar-total').innerText = `Total: ${(q * p).toFixed(2)} MZN`;
+        }
+
+        function registrarVenda() {
+            const prod = document.getElementById('venda-prod').value.trim().toUpperCase();
+            const qtd = parseInt(document.getElementById('venda-qtd').value);
+            const preco = parseFloat(document.getElementById('venda-preco').value);
+            const agora = new Date().toLocaleString();
+
+            if(prod && qtd > 0 && preco > 0) {
+                const subtotal = qtd * preco;
+                vendas.push({ prod, qtd, preco, subtotal, data: agora });
+                salvarVendas();
+                limparCamposVenda();
+            } else { alert("Verifique os dados!"); }
+        }
+
+        function limparCamposVenda() {
+            document.getElementById('venda-prod').value = "";
+            document.getElementById('venda-qtd').value = "";
+            document.getElementById('venda-preco').value = "";
+            document.getElementById('visualizar-total').innerText = "Total: 0.00 MZN";
+            document.getElementById('venda-prod').focus();
+        }
+
+        function salvarVendas() {
+            localStorage.setItem('cit_vendas', JSON.stringify(vendas));
+            renderizarVendas();
+        }
+
+        function renderizarVendas() {
+            const corpo = document.getElementById('tabela-vendas');
+            corpo.innerHTML = "";
+            vendas.forEach((v, i) => {
+                corpo.innerHTML += `<tr>
+                    <td>${v.prod}</td>
+                    <td>${v.qtd}</td>
+                    <td>${v.preco.toFixed(2)}</td>
+                    <td><strong>${v.subtotal.toFixed(2)}</strong></td>
+                    <td><small>${v.data.split(',')[1] || v.data}</small></td>
+                    <td><button class="btn-danger" style="padding: 5px;" onclick="removerVenda(${i})">X</button></td>
+                </tr>`;
+            });
+        }
+
+        function removerVenda(i) { if(confirm("Excluir?")) { vendas.splice(i, 1); salvarVendas(); } }
+
+        // --- LÓGICA DE AGRUPAMENTO E VISUALIZAÇÃO ---
+        function abrirPreviewVendas() {
+            if(vendas.length === 0) { alert("Sem dados."); return; }
+            
+            document.getElementById('preview-data-emissao').innerText = "Emitido em: " + new Date().toLocaleString();
+            
+            // 1. Tabela Detalhada (Histórico)
+            let htmlDetalhado = `<table><thead><tr><th>PRODUTO</th><th>QTD</th><th>SUBTOTAL</th><th>HORA</th></tr></thead><tbody>`;
+            vendas.forEach(v => {
+                htmlDetalhado += `<tr><td>${v.prod}</td><td>${v.qtd}</td><td>${v.subtotal.toFixed(2)}</td><td><small>${v.data.split(',')[1] || v.data}</small></td></tr>`;
+            });
+            htmlDetalhado += `</tbody></table>`;
+            document.getElementById('preview-tabela-detalhada').innerHTML = htmlDetalhado;
+
+            // 2. Lógica de Agrupamento (Como no Stock)
+            const resumo = {};
+            let totalGeral = 0;
+
+            vendas.forEach(v => {
+                if (!resumo[v.prod]) {
+                    resumo[v.prod] = { qtdTotal: 0, valorTotal: 0 };
+                }
+                resumo[v.prod].qtdTotal += v.qtd;
+                resumo[v.prod].valorTotal += v.subtotal;
+                totalGeral += v.subtotal;
+            });
+
+            // 3. Tabela de Resumo (Agrupada)
+            let htmlResumo = `<table><thead><tr><th>PRODUTO</th><th>QTD TOTAL</th><th>VALOR TOTAL</th></tr></thead><tbody>`;
+            for (let p in resumo) {
+                htmlResumo += `<tr>
+                    <td><strong>${p}</strong></td>
+                    <td>${resumo[p].qtdTotal}</td>
+                    <td>${resumo[p].valorTotal.toFixed(2)} MZN</td>
+                </tr>`;
+            }
+            htmlResumo += `</tbody></table>`;
+            document.getElementById('preview-tabela-resumo').innerHTML = htmlResumo;
+
+            document.getElementById('preview-total-geral').innerText = `TOTAL GERAL DO DIA: ${totalGeral.toFixed(2)} MZN`;
+            document.getElementById('preview-modal').style.display = 'block';
+        }
+
+        function fecharPreview() { document.getElementById('preview-modal').style.display = 'none'; }
+
+        // --- FUNÇÃO PARA GERAR PDF ---
+        function gerarPDF() {
+            if (vendas.length === 0) {
+                alert("Não há dados para gerar PDF.");
+                return;
+            }
+
+            // Inicializar jsPDF
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF('p', 'mm', 'a4');
+            
+            // Configurações iniciais
+            const pageWidth = doc.internal.pageSize.getWidth();
+            const margin = 15;
+            let yPos = margin;
+            
+            // Cabeçalho do PDF
+            doc.setFontSize(18);
+            doc.setTextColor(44, 62, 80); // Cor --primary
+            doc.text("CIT TETE - RELATÓRIO DE VENDAS", pageWidth / 2, yPos, { align: 'center' });
+            
+            yPos += 10;
+            doc.setFontSize(11);
+            doc.setTextColor(100, 100, 100);
+            doc.text("Emitido em: " + new Date().toLocaleString(), pageWidth / 2, yPos, { align: 'center' });
+            
+            yPos += 15;
+            
+            // 1. Tabela Detalhada
+            doc.setFontSize(14);
+            doc.setTextColor(44, 62, 80);
+            doc.text("1. LISTA DETALHADA DE TRANSAÇÕES", margin, yPos);
+            yPos += 8;
+            
+            // Preparar dados para a tabela detalhada
+            const detalhesData = vendas.map(v => [
+                v.prod,
+                v.qtd.toString(),
+                v.subtotal.toFixed(2) + ' MZN',
+                v.data.split(',')[1]?.trim() || v.data
+            ]);
+            
+            // Gerar tabela detalhada
+            doc.autoTable({
+                startY: yPos,
+                head: [['PRODUTO', 'QTD', 'SUBTOTAL', 'HORA']],
+                body: detalhesData,
+                margin: { left: margin, right: margin },
+                headStyles: { fillColor: [52, 73, 94] }, // Cor --secondary
+                styles: { fontSize: 10 },
+                theme: 'grid'
+            });
+            
+            yPos = doc.lastAutoTable.finalY + 15;
+            
+            // 2. Tabela Resumida (Agrupada)
+            const resumo = {};
+            let totalGeral = 0;
+            
+            vendas.forEach(v => {
+                if (!resumo[v.prod]) {
+                    resumo[v.prod] = { qtdTotal: 0, valorTotal: 0 };
+                }
+                resumo[v.prod].qtdTotal += v.qtd;
+                resumo[v.prod].valorTotal += v.subtotal;
+                totalGeral += v.subtotal;
+            });
+            
+            doc.setFontSize(14);
+            doc.text("2. RESUMO TOTAL POR PRODUTO (Agrupado)", margin, yPos);
+            yPos += 8;
+            
+            // Preparar dados para a tabela resumida
+            const resumoData = [];
+            for (let p in resumo) {
+                resumoData.push([
+                    p,
+                    resumo[p].qtdTotal.toString(),
+                    resumo[p].valorTotal.toFixed(2) + ' MZN'
+                ]);
+            }
+            
+            // Gerar tabela resumida
+            doc.autoTable({
+                startY: yPos,
+                head: [['PRODUTO', 'QTD TOTAL', 'VALOR TOTAL']],
+                body: resumoData,
+                margin: { left: margin, right: margin },
+                headStyles: { fillColor: [52, 73, 94] },
+                styles: { fontSize: 10 },
+                theme: 'grid'
+            });
+            
+            yPos = doc.lastAutoTable.finalY + 15;
+            
+            // Total Geral
+            doc.setFontSize(16);
+            doc.setTextColor(39, 174, 96); // Cor --success
+            doc.text(`TOTAL GERAL DO DIA: ${totalGeral.toFixed(2)} MZN`, pageWidth - margin, yPos, { align: 'right' });
+            
+            yPos += 25;
+            
+            // Rodapé/Assinatura
+            doc.setDrawColor(200, 200, 200);
+            doc.line(margin, yPos, pageWidth - margin, yPos);
+            yPos += 15;
+            
+            doc.setFontSize(12);
+            doc.setTextColor(100, 100, 100);
+            doc.text("Responsável pelas Vendas", pageWidth / 2, yPos, { align: 'center' });
+            yPos += 7;
+            doc.text("CIT - Cidade de Tete", pageWidth / 2, yPos, { align: 'center' });
+            
+            // Salvar o PDF
+            doc.save(`relatorio_vendas_${new Date().toISOString().slice(0,10)}.pdf`);
+            
+            // Feedback para o usuário
+            alert("PDF gerado com sucesso! O download começará automaticamente.");
+        }
+    </script>
+</body>
+</html>
